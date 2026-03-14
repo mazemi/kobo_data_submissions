@@ -1,0 +1,1045 @@
+// Default BASE_URL - will be overridden by stored value
+let BASE_URL = "https://kobo.impact-initiatives.org/api/v2";
+const CACHE_DURATION = 20 * 60 * 1000; // 20 minutes cache for projects
+const PAGE_SIZE = 3000; // KoBo API max limit
+
+// In-memory cache for submission data (cleared when popup closes)
+const submissionCache = new Map(); // Key: projectUid, Value: { data: submissions, timestamp: Date.now() }
+const SUBMISSION_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes cache for submissions
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadSettings();
+    setupEventListeners();
+});
+
+function setupEventListeners() {
+    // Settings
+    document.getElementById("settingsBtn").addEventListener("click", toggleSettings);
+    document.getElementById("closeSettings").addEventListener("click", toggleSettings);
+    document.getElementById("saveToken").addEventListener("click", saveSettings);
+    document.getElementById("logoutBtn").addEventListener("click", logout);
+    
+    // Project selection
+    document.getElementById("closeSelector").addEventListener("click", hideProjectSelector);
+    document.getElementById("saveProjectSelection").addEventListener("click", saveProjectSelection);
+    document.getElementById("refreshProjects").addEventListener("click", () => loadProjects(true));
+    
+    // Token input enter key
+    document.getElementById("token").addEventListener("keypress", (e) => {
+        if (e.key === "Enter") saveSettings();
+    });
+    
+    // Base URL dropdown setup
+    setupBaseUrlDropdown();
+    
+    // Close modals when clicking outside
+    document.getElementById("settingsModal").addEventListener("click", (e) => {
+        if (e.target === document.getElementById("settingsModal")) {
+            toggleSettings();
+        }
+    });
+    
+    document.getElementById("projectSelector").addEventListener("click", (e) => {
+        if (e.target === document.getElementById("projectSelector")) {
+            hideProjectSelector();
+        }
+    });
+}
+
+function showSetupMessage() {
+    document.getElementById("tabsContainer").innerHTML = "";
+    document.getElementById("results").innerHTML = `
+        <div class="empty-state">
+            <h4>Welcome to KoBo Monitor</h4>
+            <p>Please open <strong>Settings</strong> and configure:</p>
+            <p> - KoBo Server (Base URL)</p>
+            <p> - API Token</p>
+            <p>After saving, you can select projects to monitor.</p>
+        </div>
+    `;
+}
+
+function loadSettings() {
+    chrome.storage.local.get(["koboToken", "koboBaseUrl"], (result) => {
+        const hasToken = result.koboToken && result.koboToken.trim() !== "";
+        
+        if (hasToken) {
+            document.getElementById("token").value = result.koboToken;
+        }
+
+        if (result.koboBaseUrl) {
+            BASE_URL = result.koboBaseUrl;
+            const displayUrl = result.koboBaseUrl.replace('/api/v2', '');
+            setBaseUrlInput(displayUrl);
+        }
+
+        // If no token → show setup message
+        if (!hasToken) {
+            showSetupMessage();
+            return;
+        }
+
+        // Token exists - load projects and initialize UI
+        loadProjects();
+        loadSelectedProjects();
+    });
+}
+
+// ==================== BASE URL DROPDOWN HANDLING ====================
+
+function setupBaseUrlDropdown() {
+    const select = document.getElementById('baseUrlSelect');
+    const customInput = document.getElementById('baseUrlCustom');
+    
+    select.addEventListener('change', () => {
+        if (select.value === 'custom') {
+            customInput.classList.remove('hidden');
+            customInput.focus();
+        } else {
+            customInput.classList.add('hidden');
+            customInput.value = '';
+        }
+    });
+}
+
+function getBaseUrlFromInput() {
+    const select = document.getElementById('baseUrlSelect');
+    const customInput = document.getElementById('baseUrlCustom');
+    
+    if (select.value === 'custom') {
+        return customInput.value.trim();
+    } else {
+        return select.value;
+    }
+}
+
+function setBaseUrlInput(url) {
+    const select = document.getElementById('baseUrlSelect');
+    const customInput = document.getElementById('baseUrlCustom');
+    
+    // Check if URL matches any of the predefined options
+    const options = Array.from(select.options).map(opt => opt.value);
+    
+    if (options.includes(url)) {
+        select.value = url;
+        customInput.classList.add('hidden');
+        customInput.value = '';
+    } else {
+        select.value = 'custom';
+        customInput.classList.remove('hidden');
+        customInput.value = url;
+    }
+}
+
+// ==================== SETTINGS MANAGEMENT ====================
+
+function toggleSettings() {
+    const modal = document.getElementById("settingsModal");
+    modal.classList.toggle("hidden");
+    
+    // Refresh the dropdown values when opening
+    if (!modal.classList.contains("hidden")) {
+        chrome.storage.local.get(["koboBaseUrl"], (result) => {
+            if (result.koboBaseUrl) {
+                // Remove /api/v2 for display
+                const baseUrl = result.koboBaseUrl.replace('/api/v2', '');
+                setBaseUrlInput(baseUrl);
+            }
+        });
+    }
+}
+
+function hideProjectSelector() {
+    document.getElementById("projectSelector").classList.add("hidden");
+}
+
+function showProjectSelector() {
+    document.getElementById("projectSelector").classList.remove("hidden");
+    loadProjectsWithCheckboxes(false);
+}
+
+function showSpinner(elementId) {
+    document.getElementById(elementId).style.display = "inline-block";
+}
+
+function hideSpinner(elementId) {
+    document.getElementById(elementId).style.display = "none";
+}
+
+function showStatus(message, isSuccess = true) {
+    const statusEl = document.getElementById("tokenStatus");
+    statusEl.textContent = message;
+    statusEl.className = "status-message " + (isSuccess ? "success" : "error");
+    
+    setTimeout(() => {
+        statusEl.textContent = "";
+        statusEl.className = "status-message";
+    }, 3000);
+}
+
+function logout() {
+    // Clear in-memory cache
+    submissionCache.clear();
+    
+    chrome.storage.local.remove(["koboToken", "koboBaseUrl", "projectsCache", "selectedProjectsData"], () => {
+        document.getElementById("token").value = "";
+        setBaseUrlInput("https://kobo.impact-initiatives.org");
+        document.getElementById("tabsContainer").innerHTML = "";
+        showSetupMessage();
+        BASE_URL = "https://kobo.impact-initiatives.org/api/v2";
+        showStatus("Logged out successfully");
+        toggleSettings();
+    });
+}
+
+function saveSettings() {
+    const token = document.getElementById("token").value.trim();
+    let baseUrl = getBaseUrlFromInput();
+    
+    if (!token) {
+        showStatus("Please enter a token", false);
+        return;
+    }
+    
+    if (!baseUrl) {
+        showStatus("Please enter a base URL", false);
+        return;
+    }
+    
+    // Clean up base URL
+    baseUrl = baseUrl.replace(/\/$/, '');
+    if (!baseUrl.startsWith('http://') && !baseUrl.startsWith('https://')) {
+        baseUrl = 'https://' + baseUrl;
+    }
+    
+    // Add /api/v2 if not present
+    if (!baseUrl.endsWith('/api/v2')) {
+        baseUrl = baseUrl + '/api/v2';
+    }
+    
+    chrome.storage.local.set({ 
+        koboToken: token,
+        koboBaseUrl: baseUrl
+    }, () => {
+        BASE_URL = baseUrl;
+        showStatus("Settings saved successfully");
+        
+        // Close settings modal
+        toggleSettings();
+        
+        // Clear any existing content and cache
+        document.getElementById("tabsContainer").innerHTML = "";
+        document.getElementById("results").innerHTML = "";
+        submissionCache.clear();
+        
+        // Load projects and initialize UI
+        loadProjects(true);
+        loadSelectedProjects();
+    });
+}
+
+// ==================== PROJECT SELECTOR WITH AUTO-SAVE CHECKBOXES ====================
+
+function loadProjects(forceRefresh = false) {
+    // Delegate to the new checkbox version
+    loadProjectsWithCheckboxes(forceRefresh);
+}
+
+function loadProjectsWithCheckboxes(forceRefresh = false) {
+    const modalBody = document.querySelector("#projectSelector .modal-body");
+    
+    if (!forceRefresh) {
+        getCachedProjects().then(cached => {
+            if (cached) {
+                displayProjectListWithCheckboxes(cached);
+                return;
+            }
+            fetchProjectsFromApi();
+        });
+    } else {
+        fetchProjectsFromApi();
+    }
+    
+    function fetchProjectsFromApi() {
+        // Show loading state
+        modalBody.innerHTML = `
+            <div class="projects-loading">
+                <div class="loading-spinner"></div>
+                <p style="margin-top: 10px; color: #666;">Loading projects...</p>
+            </div>
+        `;
+        
+        // Add refresh button listener
+        document.getElementById("refreshProjects").addEventListener("click", () => {
+            loadProjectsWithCheckboxes(true);
+        });
+        
+        apiFetch("/assets/")
+            .then(data => {
+                if (!data.results || data.results.length === 0) {
+                    showNoProjectsMessage();
+                    return;
+                }
+                
+                // Filter out projects without names (same as original code)
+                const validProjects = data.results.filter(project => 
+                    project.name && project.name.trim() !== ""
+                );
+                
+                if (validProjects.length === 0) {
+                    showNoProjectsMessage();
+                    return;
+                }
+                
+                cacheProjects(validProjects);
+                displayProjectListWithCheckboxes(validProjects);
+            })
+            .catch(error => {
+                console.error("Error loading projects:", error);
+                modalBody.innerHTML = `
+                    <div class="refresh-section">
+                        <button id="refreshProjects" class="refresh-project-btn">
+                            Try Again
+                        </button>
+                    </div>
+                    <div class="projects-empty">
+                        <p style="color: #f44336;">Error loading projects</p>
+                        <p style="font-size: 11px; margin-top: 5px;">Check your token and base URL</p>
+                    </div>
+                `;
+                document.getElementById("refreshProjects").addEventListener("click", () => {
+                    loadProjectsWithCheckboxes(true);
+                });
+            });
+    }
+}
+
+function showNoProjectsMessage() {
+    const modalBody = document.querySelector("#projectSelector .modal-body");
+    modalBody.innerHTML = `
+        <div class="projects-empty">
+            <p>No projects found</p>
+            <span style="font-size: 11px; margin-top: 5px;">Create a project in KoBo first</span>
+        </div>
+    `;
+    document.getElementById("refreshProjects").addEventListener("click", () => {
+        loadProjectsWithCheckboxes(true);
+    });
+}
+
+function displayProjectListWithCheckboxes(projects) {
+    const modalBody = document.querySelector("#projectSelector .modal-body");
+    
+    chrome.storage.local.get(["selectedProjectsData"], (result) => {
+        const selectedUids = new Set((result.selectedProjectsData || []).map(p => p.uid));
+        
+        // Display projects in the same order as they came from the API (original behavior)
+        const projectsToDisplay = [...projects];
+        
+        let html = `
+            <div class="projects-list" id="projectsList">
+        `;
+        
+        // Add all projects in original API order
+        projectsToDisplay.forEach(project => {
+            const isSelected = selectedUids.has(project.uid);
+            const createdDate = new Date(project.date_created).toLocaleDateString();
+            
+            html += `
+                <div class="project-item" data-uid="${project.uid}">
+                    <input type="checkbox" class="project-checkbox" 
+                           value="${project.uid}" ${isSelected ? 'checked' : ''}>
+                    <div class="project-info">
+                        <span class="project-name">${escapeHtml(project.name)} 
+                            <span class="project-created">Created: ${createdDate}</span> 
+                        </span>
+                    </div>
+                </div>
+            `;
+        });
+        
+        html += `
+            </div>
+        `;
+        
+        modalBody.innerHTML = html;
+        
+        // Setup event listeners
+        setupProjectSelectorEvents();
+    });
+}
+
+function setupProjectSelectorEvents() {
+    // Refresh button
+    document.getElementById("refreshProjects").addEventListener("click", () => {
+        loadProjectsWithCheckboxes(true);
+    });
+    
+    // Make entire project item clickable to toggle checkbox
+    document.querySelectorAll('.project-item').forEach(item => {
+        item.addEventListener('click', (e) => {
+            // Don't toggle if clicking directly on checkbox (prevents double toggle)
+            if (e.target.type !== 'checkbox') {
+                const checkbox = item.querySelector('.project-checkbox');
+                checkbox.checked = !checkbox.checked;
+                // Auto-save when toggled
+                saveProjectSelectionFromCheckboxes();
+            }
+        });
+    });
+    
+    // Auto-save when checkbox is directly clicked
+    document.querySelectorAll('.project-checkbox').forEach(cb => {
+        cb.addEventListener('change', () => {
+            saveProjectSelectionFromCheckboxes();
+        });
+    });
+}
+
+function saveProjectSelectionFromCheckboxes() {
+    const selectedCheckboxes = document.querySelectorAll('.project-checkbox:checked');
+    
+    // Get all projects from the displayed list
+    const projectItems = document.querySelectorAll('.project-item');
+    const projects = [];
+    
+    projectItems.forEach(item => {
+        const checkbox = item.querySelector('.project-checkbox');
+        const projectName = item.querySelector('.project-name').textContent;
+        const uid = checkbox.value;
+        
+        // Extract creation date from the meta span
+        const metaSpan = item.querySelector('.project-created');
+        const createdText = metaSpan.textContent.replace('Created: ', '');
+        
+        projects.push({
+            uid: uid,
+            name: projectName,
+            created: createdText
+        });
+    });
+    
+    // Create a map for quick project lookup
+    const projectsMap = {};
+    projects.forEach(p => projectsMap[p.uid] = p);
+    
+    const selectedProjects = [];
+    selectedCheckboxes.forEach(cb => {
+        const project = projectsMap[cb.value];
+        if (project) {
+            selectedProjects.push({
+                uid: project.uid,
+                name: project.name,
+                created: project.created
+            });
+        }
+    });
+    
+    chrome.storage.local.get(["selectedProjectsData"], (result) => {
+        const existingProjects = result.selectedProjectsData || [];
+        
+        // Merge existing and new projects, avoiding duplicates
+        const allProjects = [...existingProjects];
+        selectedProjects.forEach(newProject => {
+            if (!allProjects.some(p => p.uid === newProject.uid)) {
+                allProjects.push(newProject);
+            }
+        });
+        
+        // Also remove projects that were unselected
+        const finalProjects = allProjects.filter(p => 
+            selectedProjects.some(sp => sp.uid === p.uid)
+        );
+        
+        chrome.storage.local.set({ selectedProjectsData: finalProjects }, () => {
+            // Find newly added projects (that weren't in existingProjects)
+            const newProjects = selectedProjects.filter(newProj => 
+                !existingProjects.some(existing => existing.uid === newProj.uid)
+            );
+            
+            // Determine which project should be active
+            let activeUid = null;
+            
+            if (newProjects.length > 0) {
+                // If new projects were added, make the first new one active
+                activeUid = newProjects[0].uid;
+            } else if (finalProjects.length > 0) {
+                // If no new projects but we still have projects, keep current active tab
+                const activeTab = document.querySelector('.tab.active');
+                if (activeTab && activeTab.dataset.uid) {
+                    // Check if the currently active tab still exists in finalProjects
+                    const activeStillExists = finalProjects.some(p => p.uid === activeTab.dataset.uid);
+                    if (activeStillExists) {
+                        activeUid = activeTab.dataset.uid;
+                    } else {
+                        // If active tab was removed, default to first project
+                        activeUid = finalProjects[0].uid;
+                    }
+                } else {
+                    activeUid = finalProjects[0].uid;
+                }
+            }
+            
+            // Update tabs with new projects and set the correct active tab
+            createProjectTabs(finalProjects, activeUid);
+            
+            if (finalProjects.length === 0) {
+                document.getElementById("results").innerHTML = '<div class="empty-state">Click + to add projects to monitor</div>';
+            } else {
+                // Only load data for the active project, not all projects
+                const activeProject = finalProjects.find(p => p.uid === activeUid);
+                if (activeProject) {
+                    // Clear cache for new projects to ensure fresh data
+                    if (newProjects.length > 0) {
+                        newProjects.forEach(p => submissionCache.delete(p.uid));
+                    }
+                    loadDataForProject(activeProject, true);
+                }
+            }
+        });
+    });
+}
+
+// Keep the original saveProjectSelection for backward compatibility
+function saveProjectSelection() {
+    // This function is kept for backward compatibility
+    console.warn('saveProjectSelection is deprecated, using auto-save checkboxes instead');
+}
+
+// ==================== PROJECT SELECTION MANAGEMENT ====================
+
+function loadSelectedProjects() {
+    chrome.storage.local.get(["selectedProjectsData"], (result) => {
+        if (result.selectedProjectsData && result.selectedProjectsData.length > 0) {
+            // Check if there's an active tab stored
+            chrome.storage.local.get(["activeProjectUid"], (activeResult) => {
+                let activeUid = activeResult.activeProjectUid;
+                
+                // Verify the stored active UID still exists in the projects list
+                if (!activeUid || !result.selectedProjectsData.some(p => p.uid === activeUid)) {
+                    activeUid = result.selectedProjectsData[0].uid;
+                }
+                
+                createProjectTabs(result.selectedProjectsData, activeUid);
+                
+                // Only load data for the active project
+                const activeProject = result.selectedProjectsData.find(p => p.uid === activeUid);
+                if (activeProject) {
+                    loadDataForProject(activeProject, true);
+                }
+            });
+        } else {
+            // Show empty state with just the + tab
+            createProjectTabs([]);
+            document.getElementById("results").innerHTML = '<div class="empty-state">Click + to add projects to monitor</div>';
+        }
+    });
+}
+
+function removeProject(uid) {
+    // Clear from in-memory cache
+    submissionCache.delete(uid);
+    
+    chrome.storage.local.get(["selectedProjectsData", "activeProjectUid"], (result) => {
+        const updatedProjects = result.selectedProjectsData.filter(p => p.uid !== uid);
+        
+        // Determine which tab to make active
+        let activeUid = null;
+        if (updatedProjects.length > 0) {
+            // If the removed project was the active one, switch to first project
+            if (result.activeProjectUid === uid) {
+                activeUid = updatedProjects[0].uid;
+            } else {
+                // Otherwise keep the current active tab
+                activeUid = result.activeProjectUid;
+                // Verify the current active tab still exists
+                if (!updatedProjects.some(p => p.uid === activeUid)) {
+                    activeUid = updatedProjects[0].uid;
+                }
+            }
+        }
+        
+        chrome.storage.local.set({ 
+            selectedProjectsData: updatedProjects,
+            activeProjectUid: activeUid
+        }, () => {
+            // Recreate tabs with updated projects
+            createProjectTabs(updatedProjects, activeUid);
+            
+            if (updatedProjects.length === 0) {
+                document.getElementById("results").innerHTML = '<div class="empty-state">Click + to add projects to monitor</div>';
+            } else {
+                // Only load data for the active project, not all projects
+                const activeProject = updatedProjects.find(p => p.uid === activeUid);
+                if (activeProject) {
+                    loadDataForProject(activeProject, true);
+                }
+            }
+        });
+    });
+}
+
+// ==================== TABS MANAGEMENT ====================
+
+function createProjectTabs(projects, activeUid = null) {
+    const tabsContainer = document.getElementById("tabsContainer");
+    tabsContainer.innerHTML = "";
+    
+    const tabsList = document.createElement("div");
+    tabsList.className = "tabs-list";
+    
+    // Create tabs for each project
+    projects.forEach((project) => {
+        const tab = document.createElement("div");
+        tab.className = "tab";
+        if (activeUid === project.uid) {
+            tab.classList.add("active");
+        }
+        tab.dataset.uid = project.uid;
+        
+        // Project name with tooltip
+        const tabName = document.createElement("span");
+        tabName.className = "tab-name";
+        const cleanProjectName = (project.name || '').split(/Created/i)[0].trim();
+        tabName.textContent = cleanProjectName;
+        tabName.title = project.name;
+        
+        // Remove button (X)
+        const removeBtn = document.createElement("button");
+        removeBtn.className = "close-circle small";
+        removeBtn.textContent = "\u00D7";
+        removeBtn.title = "Remove project";
+        removeBtn.setAttribute("aria-label", "Remove project");
+        removeBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            removeProject(project.uid);
+        });
+        
+        tab.appendChild(tabName);
+        tab.appendChild(removeBtn);
+        
+        tab.addEventListener("click", (e) => {
+            if (!e.target.classList.contains('close-circle')) {
+                switchTab(project.uid);
+            }
+        });
+        
+        tabsList.appendChild(tab);
+    });
+    
+    // Create the "+" tab for adding projects
+    const addTab = document.createElement("div");
+    addTab.className = "tab add-tab";
+    addTab.id = "addProjectTab";
+    
+    const addIcon = document.createElement("span");
+    addIcon.className = "add-icon";
+    addIcon.textContent = "+";
+    addTab.appendChild(addIcon);
+    
+    addTab.addEventListener("click", () => {
+        showProjectSelector();
+    });
+    
+    tabsList.appendChild(addTab);
+    tabsContainer.appendChild(tabsList);
+    
+    // Store the active tab
+    if (activeUid) {
+        chrome.storage.local.set({ activeProjectUid: activeUid });
+        showProjectData(activeUid);
+    } else if (projects.length > 0) {
+        chrome.storage.local.set({ activeProjectUid: projects[0].uid });
+        showProjectData(projects[0].uid);
+    }
+}
+
+function switchTab(uid) {
+    // Update active tab
+    document.querySelectorAll('.tab:not(.add-tab)').forEach(tab => {
+        if (tab.dataset.uid === uid) {
+            tab.classList.add('active');
+        } else {
+            tab.classList.remove('active');
+        }
+    });
+    
+    // Store active tab
+    chrome.storage.local.set({ activeProjectUid: uid });
+    
+    // Show corresponding project data
+    showProjectData(uid);
+}
+
+function showProjectData(uid) {
+    // Hide all project data sections
+    document.querySelectorAll('.project-data').forEach(section => {
+        section.style.display = 'none';
+    });
+    
+    // Show selected project data
+    const selectedSection = document.getElementById(`project-${uid}`);
+    if (selectedSection) {
+        selectedSection.style.display = 'block';
+    } else {
+        // If data not loaded yet, load it
+        chrome.storage.local.get(["selectedProjectsData"], (result) => {
+            const project = result.selectedProjectsData.find(p => p.uid === uid);
+            if (project) loadDataForProject(project, false); // Use cache when switching tabs
+        });
+    }
+}
+
+// ==================== DATA LOADING WITH IN-MEMORY CACHE ====================
+
+async function loadDataForProject(project, forceRefresh = false) {
+    // Show loading state only if this is the active project
+    const activeUid = await getActiveProjectUid();
+    if (activeUid !== project.uid) {
+        // Don't load if this isn't the active project
+        return;
+    }
+    
+    const resultsDiv = document.getElementById("results");
+    
+    // Check if we have cached data
+    const cached = submissionCache.get(project.uid);
+    const now = Date.now();
+    
+    if (!forceRefresh && cached && (now - cached.timestamp < SUBMISSION_CACHE_DURATION)) {
+        // Use cached data
+        createProjectSection(project, cached.data);
+        showProjectData(project.uid);
+        return;
+    }
+    
+    // Check if we already have a section for this project
+    let existingSection = document.getElementById(`project-${project.uid}`);
+    
+    if (!existingSection) {
+        // Show loading only if no section exists yet
+        resultsDiv.innerHTML = `
+            <div class="loading-container">
+                <div class="loading-spinner"></div>
+                <p class="loading-text">Loading project data...</p>
+            </div>
+        `;
+    }
+    
+    try {
+        const data = await fetchAllSubmissions(project.uid);
+        
+        // Store in cache
+        submissionCache.set(project.uid, {
+            data: data,
+            timestamp: now
+        });
+        
+        // Remove loading container if it exists
+        const loadingContainer = document.querySelector('.loading-container');
+        if (loadingContainer) {
+            loadingContainer.remove();
+        }
+        
+        createProjectSection(project, data);
+        
+        // Make sure this project is visible if it's active
+        const currentActive = await getActiveProjectUid();
+        if (currentActive === project.uid) {
+            showProjectData(project.uid);
+        }
+    } catch (error) {
+        console.error("Error loading project data:", error);
+        
+        // Remove loading container if it exists
+        const loadingContainer = document.querySelector('.loading-container');
+        if (loadingContainer) {
+            loadingContainer.remove();
+        }
+        
+        displayProjectError(project);
+    }
+}
+
+async function getActiveProjectUid() {
+    return new Promise((resolve) => {
+        chrome.storage.local.get(["activeProjectUid"], (result) => {
+            resolve(result.activeProjectUid);
+        });
+    });
+}
+
+// Function to fetch ALL submissions (handles pagination)
+async function fetchAllSubmissions(projectUid) {
+    let allResults = [];
+    let nextUrl = `/assets/${projectUid}/data/?format=json&page_size=${PAGE_SIZE}`;
+    
+    while (nextUrl) {
+        const data = await apiFetch(nextUrl);
+        allResults = allResults.concat(data.results || []);
+        nextUrl = data.next;
+    }
+    
+    return { results: allResults };
+}
+
+async function refreshProject(uid, event) {
+    event.stopPropagation();
+    
+    chrome.storage.local.get(["selectedProjectsData"], async (result) => {
+        const project = result.selectedProjectsData.find(p => p.uid === uid);
+        if (!project) return;
+        
+        const refreshBtn = event.target;
+        const originalText = refreshBtn.textContent;
+        refreshBtn.textContent = "Loading...";
+        refreshBtn.disabled = true;
+        
+        try {
+            const data = await fetchAllSubmissions(project.uid);
+            
+            // Update cache
+            submissionCache.set(project.uid, {
+                data: data,
+                timestamp: Date.now()
+            });
+            
+            createProjectSection(project, data);
+        } catch (error) {
+            console.error("Error refreshing project data:", error);
+            refreshBtn.textContent = "Error";
+            refreshBtn.style.color = "#f44336";
+            setTimeout(() => {
+                refreshBtn.textContent = originalText;
+                refreshBtn.style.color = "";
+            }, 2000);
+        } finally {
+            setTimeout(() => {
+                refreshBtn.textContent = originalText;
+                refreshBtn.disabled = false;
+            }, 1000);
+        }
+    });
+}
+
+// ==================== UI RENDERING ====================
+
+function createProjectSection(project, data) {
+    const resultsDiv = document.getElementById("results");
+    const submissions = data.results || data;
+
+    // Clean project name (remove "Created..." and anything after it)
+    const cleanProjectName = (project.name || '').split(/Created/i)[0].trim();
+    const safeProjectName = escapeHtml(cleanProjectName);
+
+    let projectSection = document.getElementById(`project-${project.uid}`);
+
+    if (!projectSection) {
+        projectSection = document.createElement("div");
+        projectSection.id = `project-${project.uid}`;
+        projectSection.className = "project-data";
+        projectSection.style.display = 'none';
+        resultsDiv.appendChild(projectSection);
+    }
+
+    if (submissions.length === 0) {
+        projectSection.innerHTML = `
+            <div class="project-section">
+                <div class="project-header">
+                    <h4>${safeProjectName} <span class="project-total"> (Total submissions: 0)</span></h4>
+                    <button class="refresh-project-btn" title="Refresh data" data-uid="${project.uid}">Refresh</button>
+                </div>
+                <p class="no-data">No submissions found for this project</p>
+            </div>`;
+    } else {
+        // Sort submissions by date (newest first)
+        const sortedSubmissions = [...submissions].sort((a, b) =>
+            new Date(b._submission_time) - new Date(a._submission_time)
+        );
+
+        // Latest submission date
+        const latestSubmissionDate = new Date(sortedSubmissions[0]._submission_time);
+
+        const sevenDaysBeforeLatest = new Date(latestSubmissionDate);
+        sevenDaysBeforeLatest.setDate(latestSubmissionDate.getDate() - 6);
+
+        // Submissions before the 7-day window
+        const olderSubmissions = submissions.filter(sub => {
+            const d = new Date(sub._submission_time);
+            return d < sevenDaysBeforeLatest;
+        });
+
+        // Submissions in the last 7 days (based on latest submission)
+        const recentSubmissions = submissions.filter(sub => {
+            const d = new Date(sub._submission_time);
+            return d >= sevenDaysBeforeLatest && d <= latestSubmissionDate;
+        });
+
+        const totalSubmissions = submissions.length;
+
+        // Group recent submissions by date
+        const grouped = {};
+        recentSubmissions.forEach(sub => {
+            const date = sub._submission_time.split("T")[0];
+            grouped[date] = (grouped[date] || 0) + 1;
+        });
+
+        let html = `
+            <div class="project-section">
+                <div class="project-header">
+                    <h4>${safeProjectName} <span class="project-total"> (Total submissions: ${totalSubmissions})</span></h4>
+                    <button class="refresh-project-btn" title="Refresh data" data-uid="${project.uid}">Refresh</button>
+                </div>`;
+
+        if (recentSubmissions.length === 0) {
+            html += `<p class="no-data">No submissions in the last 7 days</p>`;
+        } else {
+            html += `
+                <table>
+                    <tr>
+                        <th>Date</th>
+                        <th>New</th>
+                        <th>Total</th>
+                    </tr>`;
+
+            // Get the dates from the last 7 days period (based on latest submission)
+            const dates = Object.keys(grouped).sort((a, b) => new Date(a) - new Date(b));
+
+            let runningTotal = olderSubmissions.length;
+
+            dates.forEach(date => {
+                runningTotal += grouped[date];
+
+                const dateObj = new Date(date);
+                const dayName = dateObj.toLocaleDateString('en-US', { weekday: 'short' });
+
+                html += `
+                    <tr>
+                        <td>${date} (${dayName})</td>
+                        <td>${grouped[date]}</td>
+                        <td>${runningTotal}</td>
+                    </tr>`;
+            });
+
+            html += `</table>`;
+        }
+
+        html += `</div>`;
+
+        projectSection.innerHTML = html;
+    }
+
+    // Add refresh button event listener
+    const refreshBtn = projectSection.querySelector('.refresh-project-btn');
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', (e) =>
+            refreshProject(project.uid, e)
+        );
+    }
+}
+
+function displayProjectError(project) {
+    const resultsDiv = document.getElementById("results");
+    let projectSection = document.getElementById(`project-${project.uid}`);
+    
+    if (!projectSection) {
+        projectSection = document.createElement("div");
+        projectSection.id = `project-${project.uid}`;
+        projectSection.className = "project-data";
+        projectSection.style.display = 'none';
+        resultsDiv.appendChild(projectSection);
+    }
+    
+    const cleanProjectName = (project.name || '').split(/Created/i)[0].trim();
+
+    projectSection.innerHTML = `
+        <div class="project-section">
+            <div class="project-header">
+                <h4>${escapeHtml(cleanProjectName)} <span class="project-total"> (No Data)</span></h4>
+                <button class="refresh-project-btn" title="Retry" data-uid="${project.uid}">Retry</button>
+            </div>
+            <p class="error">Oops! Error loading data for this project</p>
+        </div>`;
+    
+    const refreshBtn = projectSection.querySelector('.refresh-project-btn');
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', (e) => refreshProject(project.uid, e));
+    }
+    
+    const activeTab = document.querySelector('.tab.active');
+    if (activeTab && activeTab.dataset.uid === project.uid) {
+        projectSection.style.display = 'block';
+    }
+}
+
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+// ==================== CACHE MANAGEMENT (ONLY FOR PROJECTS) ====================
+
+function cacheProjects(projects) {
+    const cacheData = {
+        timestamp: Date.now(),
+        projects: projects
+    };
+    chrome.storage.local.set({ projectsCache: cacheData });
+}
+
+async function getCachedProjects() {
+    return new Promise((resolve) => {
+        chrome.storage.local.get(["projectsCache"], (result) => {
+            if (result.projectsCache) {
+                const cache = result.projectsCache;
+                const now = Date.now();
+                
+                if (now - cache.timestamp < CACHE_DURATION) {
+                    resolve(cache.projects);
+                } else {
+                    resolve(null);
+                }
+            } else {
+                resolve(null);
+            }
+        });
+    });
+}
+
+// ==================== API CALLS ====================
+
+async function apiFetch(endpoint) {
+    return new Promise((resolve, reject) => {
+        chrome.storage.local.get(["koboToken", "koboBaseUrl"], async (result) => {
+            if (!result.koboToken) {
+                reject(new Error("No token found"));
+                return;
+            }
+            
+            const baseUrl = result.koboBaseUrl || "https://kobo.impact-initiatives.org/api/v2";
+            
+            // Handle full URLs for pagination
+            const url = endpoint.startsWith('http') ? endpoint : `${baseUrl}${endpoint}`;
+            
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        "Authorization": `Token ${result.koboToken}`
+                    }
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`API error: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                resolve(data);
+            } catch (error) {
+                reject(error);
+            }
+        });
+    });
+}

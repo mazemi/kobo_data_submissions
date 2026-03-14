@@ -1,0 +1,940 @@
+/* ===== RESET & BASE STYLES ===== */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Roboto, -apple-system, BlinkMacSystemFont, 'Segoe UI', Oxygen, Ubuntu, sans-serif;
+    width: 600px;
+    min-height: 470px;
+    padding: 0;
+    margin: 0;
+    background: #f5f5f5;
+    display: flex;
+    flex-direction: column;
+}
+
+/* ===== HEADER SECTION ===== */
+.app-header {
+    background: #4CAF50;
+    color: white;
+    padding: 12px 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 40px;
+    flex-shrink: 0;
+}
+
+.app-header h3 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 500;
+}
+
+/* ===== BUTTONS ===== */
+.icon-btn {
+    background: rgba(255, 255, 255, 0.2);
+    border: none;
+    color: white;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    min-width: 60px;
+    text-align: center;
+    transition: background 0.2s;
+}
+
+.icon-btn:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.primary-btn {
+    background: #4CAF50;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 500;
+    min-width: 80px;
+}
+
+.primary-btn:hover {
+    background: #45a049;
+}
+
+.secondary-btn {
+    background: #9f9f9f;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 500;
+    min-width: 80px;
+}
+
+.secondary-btn:hover {
+    background: #8d8c8c;
+}
+
+.small-btn {
+    background: #404040;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 10px;
+    font-weight: 500;
+    color: #dedcdc;
+}
+
+.small-btn:hover {
+    background: #343333;
+}
+
+/* Setup / Empty State */
+.empty-state {
+    max-width: 420px;
+    margin-top: 20px;
+    margin-right: auto;
+    margin-bottom: 40px;
+    margin-left: auto;
+    padding: 20px;
+    background: #f9f9f9;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+    text-align: left;            
+    line-height: 1.5;
+}
+
+.empty-state h4 {
+    margin-top: 0;
+    margin-bottom: 12px;
+    text-align: center;          
+}
+
+.empty-state p {
+    margin: 6px 0;
+    font-size: 13px;
+    text-align: left; 
+}
+
+.refresh-project-btn {
+    background: #555555;
+    border: none;
+    color: #fffbfb;
+    cursor: pointer;
+    font-size: 10px;
+    padding: 4px 7px;
+    border-radius: 4px;
+    transition: all 0.2s;
+    font-weight: 500;
+}
+
+.refresh-project-btn:hover {
+    background: #747373;
+}
+
+.refresh-project-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ===== CLOSE BUTTON (CIRCULAR) ===== */
+.close-circle {
+    background: transparent;
+    border: none;
+    color: #999;
+    cursor: pointer;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 300;
+    line-height: 1;
+    transition: all 0.2s ease;
+    padding: 0;
+    opacity: 0.7;
+    font-family: sans-serif;
+    transform: scale(1.2);
+}
+
+.close-circle:hover {
+    background: #dbd9d9;
+    color: #656565;
+    opacity: 1;
+}
+
+.close-circle.small {
+    width: 20px;
+    height: 20px;
+    font-size: 14px;
+    transform: scale(1.1);
+}
+
+/* ===== MODAL STYLES (Shared between Settings and Project Selector) ===== */
+.modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.modal.hidden {
+    display: none;
+}
+
+.modal-content {
+    background: white;
+    border-radius: 8px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+    width: 90%;
+    max-width: 400px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    animation: modalSlideIn 0.3s ease;
+}
+
+@keyframes modalSlideIn {
+    from {
+        transform: translateY(-20px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.modal-header {
+    background: #f5f5f5;
+    padding: 12px 15px;
+    border-radius: 8px 8px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #ddd;
+    flex-shrink: 0;
+}
+
+.modal-header span {
+    font-weight: 500;
+    font-size: 14px;
+}
+
+.modal-body {
+    padding: 15px;
+    overflow-y: auto;
+    flex-grow: 1;
+}
+
+/* Settings Modal Specific */
+.settings-modal .modal-content {
+    max-width: 380px;
+}
+
+.settings-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 15px;
+}
+
+.settings-group label {
+    font-size: 12px;
+    font-weight: 500;
+    color: #555;
+}
+
+.settings-group input {
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 13px;
+}
+
+.settings-group input:focus {
+    outline: none;
+    border-color: #4CAF50;
+    box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.1);
+}
+
+/* Dropdown + Input combination */
+.dropdown-input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dropdown-select {
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 13px;
+    background: white;
+    cursor: pointer;
+}
+
+.dropdown-select:focus {
+    outline: none;
+    border-color: #4CAF50;
+}
+
+.dropdown-input {
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 13px;
+}
+
+.dropdown-input:focus {
+    outline: none;
+    border-color: #4CAF50;
+    box-shadow: 0 0 0 2px rgba(76, 175, 80, 0.1);
+}
+
+.dropdown-input.hidden {
+    display: none;
+}
+
+.settings-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.status-message {
+    font-size: 12px;
+    padding: 8px;
+    border-radius: 4px;
+    text-align: center;
+    margin-top: 10px;
+}
+
+.status-message.success {
+    background: #e8f5e9;
+    color: #4CAF50;
+}
+
+.status-message.error {
+    background: #ffebee;
+    color: #f2594e;
+}
+
+.refresh-section {
+    padding: 10px;
+    display: flex;
+    justify-content: flex-end;
+
+}
+
+#projectSelect {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    min-height: 150px;
+    max-height: 300px;
+    font-size: 12px;
+}
+
+#projectSelect option {
+    padding: 6px;
+    white-space: normal;
+    word-wrap: break-word;
+}
+
+.selector-actions {
+    margin-top: 15px;
+    text-align: right;
+    flex-shrink: 0;
+}
+
+/* ===== MAIN CONTENT ===== */
+#mainContent {
+    padding: 15px;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+}
+
+/* ===== TABS ===== */
+.tabs-container {
+    margin: 0 0 0px 0;
+    /* border-bottom: 1px solid #e0e0e0; */
+    border-bottom: .5px solid #e0e0e0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    width: 100%;
+    height: 42px;
+    min-height: 42px;
+    flex-shrink: 0;
+    scrollbar-width: thin;
+    white-space: nowrap;
+}
+
+.tabs-container::-webkit-scrollbar {
+    height: 3px;
+    background: transparent;
+}
+
+.tabs-container::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.tabs-container::-webkit-scrollbar-thumb {
+    background: #999;
+    border-radius: 3px;
+}
+
+.tabs-container::-webkit-scrollbar-thumb:hover {
+    background: #999;
+}
+
+.tabs-list {
+    display: flex;
+    gap: 2px;
+    min-width: min-content;
+    height: 100%;
+    align-items: flex-end;
+}
+
+.tab {
+    background: #ecebeb;
+    border: 1px solid transparent;
+    border-bottom: none;
+    padding: 0 6px 0 10px;
+    cursor: pointer;
+    font-size: 11px;
+    color: #666;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+    height: 32px;
+    line-height: 32px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+    transition: all 0.2s;
+    margin-right: 2px;
+}
+
+.tab:hover {
+    background: #e8e7e7;
+}
+
+.tab.active {
+    background: white;
+    color: #4CAF50;
+    font-weight: 400;
+    border-color: #e0e0e0;
+    border-bottom-color: white;
+    transform: translateY(1px);
+    height: 34px;
+}
+
+.tab-name {
+    max-width: 130px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: inline-block;
+}
+
+.add-tab {
+    background: transparent;
+    border: 1px dashed #ccc;
+    color: #666;
+    padding: 0 12px;
+    min-width: 25px;
+    justify-content: center;
+}
+
+.add-tab:hover {
+    background: #f0f0f0;
+    border-color: #999;
+}
+
+.add-icon {
+    font-size: 18px;
+    font-weight: 500;
+    color: #4CAF50;
+}
+
+/* ===== RESULTS AREA ===== */
+#results {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding-right: 5px;
+}
+
+/* Scrollbar styling for results */
+#results::-webkit-scrollbar {
+    width: 6px;
+}
+
+#results::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+}
+
+#results::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 3px;
+}
+
+#results::-webkit-scrollbar-thumb:hover {
+    background: #555;
+}
+
+/* For Firefox */
+#results {
+    scrollbar-width: thin;
+    scrollbar-color: #888 #f1f1f1;
+}
+
+/* ===== EMPTY STATE ===== */
+.empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: #999;
+    font-size: 14px;
+    background: white;
+    border-radius: 8px;
+    border: 2px dashed #e0e0e0;
+}
+
+/* ===== PROJECT DATA SECTIONS ===== */
+.project-data {
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* Scrollbar for project data */
+.project-data::-webkit-scrollbar {
+    width: 6px;
+}
+
+.project-data::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 3px;
+}
+
+.project-data::-webkit-scrollbar-thumb {
+    background: #888;
+    border-radius: 3px;
+}
+
+.project-data::-webkit-scrollbar-thumb:hover {
+    background: #555;
+}
+
+.project-data {
+    scrollbar-width: thin;
+    scrollbar-color: #888 #f1f1f1;
+}
+
+.project-section {
+    background: white;
+    border-left: 1px solid #e0e0e0;
+    border-right: 1px solid #e0e0e0;
+    border-bottom: 1px solid #e0e0e0;
+    border-top-left-radius: 0px;
+    border-top-right-radius: 0px;
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+    padding: 15px;
+    margin-bottom: 15px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+}
+
+.project-section:last-child {
+    margin-bottom: 0;
+}
+
+.project-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.project-section h4 {
+    margin: 0;
+    color: #646464;
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    flex: 1;
+}
+
+.project-total {
+    font-size: 12px;
+    color: #4CAF50;
+    font-weight: 600;
+    padding: 2px 4px;
+    border-radius: 12px;
+    margin-left: 4px;
+    display: inline-block;
+}
+
+.cache-indicator {
+    font-size: 11px;
+    color: #888;
+    margin: 5px 3px;
+    padding: 4px 9px;
+    background: #f0f0f0;
+    display: inline-block;
+    border-radius: 12px;
+}
+
+/* ===== TABLE STYLES ===== */
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+    font-size: 12px;
+    table-layout: fixed;
+}
+
+th, td {
+    border: 1px solid #eee;
+    padding: 8px;
+    text-align: center;
+    word-wrap: break-word;
+}
+
+th {
+    background: #f5f5f5;
+    color: #333;
+    font-weight: 500;
+}
+
+th:first-child, td:first-child {
+    width: 40%;
+}
+
+th:nth-child(2), td:nth-child(2),
+th:nth-child(3), td:nth-child(3) {
+    width: 30%;
+}
+
+tr:nth-child(even) {
+    background: #fafafa;
+}
+
+/* ===== MESSAGE STYLES ===== */
+.no-data, .error, .info {
+    padding: 10px;
+    border-radius: 4px;
+    margin: 10px 0;
+    font-size: 12px;
+}
+
+.no-data {
+    background: #f5f5f5;
+    color: #999;
+    text-align: center;
+}
+
+.error {
+    background: #ffebee;
+    color: #d32f2f;
+    border-left: 3px solid #f44336;
+}
+
+.info {
+    background: #e3f2fd;
+    color: #1976d2;
+}
+
+/* ===== LOADING SPINNER ===== */
+.loading-spinner {
+    border: 3px solid #f3f3f3;
+    border-top: 3px solid #4CAF50;
+    border-radius: 50%;
+    width: 20px;
+    height: 20px;
+    animation: spin 1s linear infinite;
+    margin: 10px auto;
+}
+
+.loading-spinner.small {
+    width: 16px;
+    height: 16px;
+    border-width: 2px;
+    margin: 0;
+}
+
+@keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+/* ===== LOADING CONTAINER ===== */
+.loading-container {
+    text-align: center;
+    padding: 40px 20px;
+    background: white;
+    /* border-radius: 5px; */
+    border-top-left-radius: 0px;
+    border-top-right-radius: 0px;
+    border-bottom-left-radius: 5px;
+    border-bottom-right-radius: 5px;
+    border: 1px solid #e0e0e0;
+}
+
+.loading-text {
+    color: #666;
+    font-size: 13px;
+    margin-top: 15px;
+}
+
+/* ===== FETCHING INDICATOR (FLOATING) ===== */
+.fetching-indicator {
+    position: fixed;
+    bottom: 70px;
+    right: 20px;
+    background: #333;
+    color: white;
+    padding: 8px 15px;
+    border-radius: 20px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    z-index: 2000;
+    animation: slideIn 0.3s ease;
+}
+
+@keyframes slideIn {
+    from {
+        transform: translateY(100%);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.fetching-indicator .loading-spinner {
+    border-color: rgba(255,255,255,0.3);
+    border-top-color: #4CAF50;
+}
+
+/* ===== AUTHOR FOOTER ===== */
+.author-footer {
+    background: #2c3e50;
+    color: #ecf0f1;
+    padding: 8px 15px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+    border-top: 1px solid #34495e;
+    flex-shrink: 0;
+    height: 32px;
+}
+
+.author-info {
+    display: flex;
+    gap: 15px;
+    align-items: center;
+}
+
+.author-name {
+    font-weight: 500;
+    color: #bdc3c7;
+}
+
+.author-email {
+    color: #3498db;
+    text-decoration: none;
+    font-family: monospace;
+    font-size: 10px;
+}
+
+.author-email:hover {
+    color: #2980b9;
+    text-decoration: underline;
+}
+
+.app-version {
+    background: #34495e;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 10px;
+    color: #bdc3c7;
+    font-family: monospace;
+}
+
+/* ===== PROJECT SELECTOR MODAL - UPDATED ===== */
+.selector-modal .modal-content {
+    max-width: 550px;
+    width: 550px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.selector-modal .modal-body {
+    padding: 20px;
+    overflow-y: auto;  /* This makes the entire modal body scrollable */
+    flex-grow: 1;
+}
+
+/* Simple refresh section */
+.refresh-section {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 20px;
+    flex-shrink: 0;
+}
+
+.refresh-btn {
+    background: none;
+    border: 1px solid #e0e0e0;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    color: #555;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.2s;
+}
+
+.refresh-btn:hover {
+    background: #f5f5f5;
+    border-color: #999;
+}
+
+.refresh-btn .refresh-icon {
+    font-size: 12px;
+}
+
+/* Projects container - no scroll, just natural flow */
+.projects-container {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    margin-bottom: 10px;
+}
+
+/* Project Item */
+.project-item {
+    display: flex;
+    align-items: flex-start;
+    padding: 6px 4px;
+    border-bottom: 1px solid #f0f0f0;
+    transition: background-color 0.2s;
+    cursor: pointer;
+}
+
+.project-item:hover {
+    background-color: #f9f9f9;
+}
+
+.project-item:last-child {
+    border-bottom: none;
+}
+
+/* Checkbox styling */
+.project-checkbox {
+    margin-right: 10px;
+    margin-top: 3px;
+    width: 16px;
+    height: 16px;
+    cursor: pointer;
+    accent-color: #4CAF50;
+    flex-shrink: 0;
+}
+
+/* Project info container */
+.project-info {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.project-info .project-name {
+    font-weight: 500;
+    font-size: 11px;
+    padding-top: 4px;
+    color: #333;
+    line-height: 1.2;
+    word-break: break-word;
+}
+
+.project-info .project-meta {
+    display: flex;
+    gap: 10px;
+    font-size: 10px;
+    color: #666;
+}
+
+.project-info .project-created {
+    background: #f5f5f5;
+    padding: 2px 8px;
+    border-radius: 12px;
+    display: inline-block;
+    color: #555;
+    font-size: 10px;
+    font-weight: 400;
+}
+
+/* Loading and empty states */
+.projects-loading {
+    padding: 40px 20px;
+    text-align: center;
+    color: #666;
+}
+
+.projects-empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: #999;
+    font-size: 13px;
+    background: #fafafa;
+    border-radius: 6px;
+    border: 1px dashed #ddd;
+    margin: 10px 0;
+}
+
+/* Remove any fixed height or max-height from projects list */
+.projects-list {
+    /* No height restrictions - let it flow naturally */
+    margin: 0;
+}
+
+/* No separate scrollbar for projects list */
+.projects-list::-webkit-scrollbar {
+    display: none;
+}
